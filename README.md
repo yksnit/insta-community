@@ -50,6 +50,7 @@ pnpm build
 pnpm test
 pnpm docker:up
 pnpm docker:down
+pnpm docker:reset
 pnpm docker:logs
 ```
 
@@ -70,3 +71,12 @@ scripts/
 ## Environment
 
 Copy `.env.example` to `.env` when needed and adjust values for your setup.
+
+## Docker Troubleshooting
+
+If a previous `docker:up` failed during dependency install, reset volumes once:
+
+```bash
+pnpm docker:reset
+pnpm docker:up
+```

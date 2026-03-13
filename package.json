@@ -9,6 +9,7 @@
     "test": "nx run-many -t test -p api,admin,api-e2e",
     "docker:up": "docker compose up --build",
     "docker:down": "docker compose down",
+    "docker:reset": "docker compose down -v --remove-orphans",
     "docker:logs": "docker compose logs -f"
   },
   "private": true,
