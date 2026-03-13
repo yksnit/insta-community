@@ -82,11 +82,19 @@ Implemented endpoints:
 
 - `POST /api/candidates`
 - `GET /api/permissions/pending`
+- `GET /api/permissions/approved-ready`
 - `POST /api/permissions/:id/request`
 - `POST /api/permissions/:id/approve`
 - `POST /api/permissions/:id/reject`
+- `GET /api/publish-jobs`
+- `POST /api/publish-jobs/process-now`
 
-Data model lives in `prisma/schema.prisma` (`Creator`, `Post`, `Permission`, `AuditLog`).
+Behavior:
+
+- Approving a permission automatically creates a queued publish job.
+- Background worker processes queued jobs and marks permissions as published.
+
+Data model lives in `prisma/schema.prisma` (`Creator`, `Post`, `Permission`, `PublishJob`, `AuditLog`).
 
 ## Docker Troubleshooting
 

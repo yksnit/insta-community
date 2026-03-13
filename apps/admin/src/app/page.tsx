@@ -1,7 +1,11 @@
 'use client';
 
 import { FormEvent, useEffect, useMemo, useState } from 'react';
-import type { CreateCandidateInput, PermissionQueueItem } from '@nx-bootstrap/shared-types';
+import type {
+  CreateCandidateInput,
+  PermissionQueueItem,
+  PublishJobItem,
+} from '@nx-bootstrap/shared-types';
 
 type TransitionAction = 'request' | 'approve' | 'reject';
 
@@ -12,7 +16,7 @@ const initialForm: CreateCandidateInput = {
   caption: '',
 };
 
-function statusBadge(status: PermissionQueueItem['status']): string {
+function permissionBadge(status: PermissionQueueItem['status']): string {
   switch (status) {
     case 'DISCOVERED':
       return 'bg-slate-800 text-slate-200';
@@ -21,6 +25,23 @@ function statusBadge(status: PermissionQueueItem['status']): string {
     case 'APPROVED':
       return 'bg-emerald-300 text-emerald-950';
     case 'REJECTED':
+      return 'bg-rose-300 text-rose-950';
+    case 'PUBLISHED':
+      return 'bg-cyan-300 text-cyan-950';
+    default:
+      return 'bg-slate-800 text-slate-200';
+  }
+}
+
+function publishBadge(status: PublishJobItem['status']): string {
+  switch (status) {
+    case 'QUEUED':
+      return 'bg-slate-800 text-slate-200';
+    case 'PROCESSING':
+      return 'bg-amber-300 text-amber-950';
+    case 'PUBLISHED':
+      return 'bg-emerald-300 text-emerald-950';
+    case 'FAILED':
       return 'bg-rose-300 text-rose-950';
     default:
       return 'bg-slate-800 text-slate-200';
@@ -34,24 +55,38 @@ export default function Index() {
   );
 
   const [form, setForm] = useState<CreateCandidateInput>(initialForm);
-  const [queue, setQueue] = useState<PermissionQueueItem[]>([]);
+  const [pendingQueue, setPendingQueue] = useState<PermissionQueueItem[]>([]);
+  const [approvedQueue, setApprovedQueue] = useState<PermissionQueueItem[]>([]);
+  const [publishJobs, setPublishJobs] = useState<PublishJobItem[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshQueue = async () => {
+  const refreshAll = async () => {
     setIsLoading(true);
     setError(null);
+
     try {
-      const response = await fetch(`${apiUrl}/permissions/pending`, {
-        method: 'GET',
-      });
-      if (!response.ok) {
-        const message = await response.text();
-        throw new Error(message || 'Unable to load pending queue.');
+      const [pendingRes, approvedRes, jobsRes] = await Promise.all([
+        fetch(`${apiUrl}/permissions/pending`),
+        fetch(`${apiUrl}/permissions/approved-ready`),
+        fetch(`${apiUrl}/publish-jobs?limit=20`),
+      ]);
+
+      if (!pendingRes.ok || !approvedRes.ok || !jobsRes.ok) {
+        const message = await pendingRes.text();
+        throw new Error(message || 'Unable to load workflow data.');
       }
-      const items = (await response.json()) as PermissionQueueItem[];
-      setQueue(items);
+
+      const [pending, approved, jobs] = (await Promise.all([
+        pendingRes.json(),
+        approvedRes.json(),
+        jobsRes.json(),
+      ])) as [PermissionQueueItem[], PermissionQueueItem[], PublishJobItem[]];
+
+      setPendingQueue(pending);
+      setApprovedQueue(approved);
+      setPublishJobs(jobs);
     } catch (caughtError) {
       const message =
         caughtError instanceof Error ? caughtError.message : 'Unknown error';
@@ -62,7 +97,11 @@ export default function Index() {
   };
 
   useEffect(() => {
-    void refreshQueue();
+    void refreshAll();
+    const intervalId = setInterval(() => {
+      void refreshAll();
+    }, 10000);
+    return () => clearInterval(intervalId);
   }, [apiUrl]);
 
   const createCandidate = async (event: FormEvent<HTMLFormElement>) => {
@@ -84,7 +123,7 @@ export default function Index() {
       }
 
       setForm(initialForm);
-      await refreshQueue();
+      await refreshAll();
     } catch (caughtError) {
       const message =
         caughtError instanceof Error ? caughtError.message : 'Unknown error';
@@ -149,7 +188,28 @@ export default function Index() {
         throw new Error(message || 'Unable to update permission.');
       }
 
-      await refreshQueue();
+      await refreshAll();
+    } catch (caughtError) {
+      const message =
+        caughtError instanceof Error ? caughtError.message : 'Unknown error';
+      setError(message);
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const processPublishNow = async () => {
+    setIsSaving(true);
+    setError(null);
+    try {
+      const response = await fetch(`${apiUrl}/publish-jobs/process-now`, {
+        method: 'POST',
+      });
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || 'Unable to trigger publish processor.');
+      }
+      await refreshAll();
     } catch (caughtError) {
       const message =
         caughtError instanceof Error ? caughtError.message : 'Unknown error';
@@ -161,16 +221,17 @@ export default function Index() {
 
   return (
     <main className="min-h-screen bg-slate-950 px-6 py-10 text-slate-100">
-      <section className="mx-auto flex w-full max-w-5xl flex-col gap-8">
+      <section className="mx-auto flex w-full max-w-6xl flex-col gap-8">
         <header className="space-y-2">
           <p className="text-xs uppercase tracking-[0.28em] text-cyan-300">
             i.love.abudhabi
           </p>
           <h1 className="text-4xl font-semibold tracking-tight">
-            Permission Workflow Admin
+            Auto-Publish Workflow
           </h1>
           <p className="text-slate-300">
-            Manual MVP: add candidates, request permission, approve or reject.
+            Flow: discover -&gt; request permission -&gt; approve -&gt; auto
+            publish.
           </p>
         </header>
 
@@ -230,10 +291,10 @@ export default function Index() {
 
         <section className="space-y-3">
           <div className="flex items-center justify-between">
-            <h2 className="text-2xl font-semibold">Pending Queue</h2>
+            <h2 className="text-2xl font-semibold">Pending Review Queue</h2>
             <button
               type="button"
-              onClick={() => void refreshQueue()}
+              onClick={() => void refreshAll()}
               disabled={isLoading}
               className="rounded-lg border border-slate-700 px-3 py-1.5 text-sm transition hover:border-slate-500 disabled:cursor-not-allowed disabled:opacity-70"
             >
@@ -241,28 +302,26 @@ export default function Index() {
             </button>
           </div>
 
-          {isLoading ? <p className="text-sm text-slate-400">Loading...</p> : null}
-
-          {queue.length === 0 && !isLoading ? (
+          {pendingQueue.length === 0 ? (
             <p className="rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-3 text-sm text-slate-400">
-              Queue is empty.
+              No candidates waiting for review.
             </p>
           ) : null}
 
           <div className="grid gap-3">
-            {queue.map((permission) => (
+            {pendingQueue.map((permission) => (
               <article
                 key={permission.permissionId}
                 className="rounded-xl border border-slate-800 bg-slate-900/60 p-4"
               >
                 <div className="mb-2 flex flex-wrap items-center gap-2">
                   <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${statusBadge(permission.status)}`}
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${permissionBadge(permission.status)}`}
                   >
                     {permission.status}
                   </span>
                   <span className="text-xs text-slate-400">
-                    {permission.creatorHandle}
+                    @{permission.creatorHandle}
                   </span>
                   <span className="text-xs text-slate-500">
                     {permission.matchedHashtag}
@@ -302,7 +361,7 @@ export default function Index() {
                         disabled={isSaving}
                         className="rounded-md bg-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-950 transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-70"
                       >
-                        Approve
+                        Approve (Auto Queue)
                       </button>
                       <button
                         type="button"
@@ -315,6 +374,93 @@ export default function Index() {
                     </>
                   ) : null}
                 </div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <h2 className="text-2xl font-semibold">Approved Waiting to Publish</h2>
+          {approvedQueue.length === 0 ? (
+            <p className="rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-3 text-sm text-slate-400">
+              No approved items waiting.
+            </p>
+          ) : null}
+          <div className="grid gap-3">
+            {approvedQueue.map((permission) => (
+              <article
+                key={permission.permissionId}
+                className="rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+              >
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${permissionBadge(permission.status)}`}
+                  >
+                    {permission.status}
+                  </span>
+                  <span className="text-xs text-slate-400">
+                    @{permission.creatorHandle}
+                  </span>
+                  <span className="text-xs text-slate-500">
+                    Consent captured
+                  </span>
+                </div>
+                <p className="line-clamp-1 text-sm text-slate-200">
+                  {permission.sourcePostUrl}
+                </p>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-2xl font-semibold">Publish Jobs</h2>
+            <button
+              type="button"
+              onClick={() => void processPublishNow()}
+              disabled={isSaving}
+              className="rounded-lg border border-cyan-500/60 px-3 py-1.5 text-sm text-cyan-200 transition hover:border-cyan-300 hover:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              Process Now
+            </button>
+          </div>
+          {publishJobs.length === 0 ? (
+            <p className="rounded-lg border border-slate-800 bg-slate-900/60 px-4 py-3 text-sm text-slate-400">
+              No publish jobs yet.
+            </p>
+          ) : null}
+          <div className="grid gap-3">
+            {publishJobs.map((job) => (
+              <article
+                key={job.publishJobId}
+                className="rounded-xl border border-slate-800 bg-slate-900/60 p-4"
+              >
+                <div className="mb-2 flex flex-wrap items-center gap-2">
+                  <span
+                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${publishBadge(job.status)}`}
+                  >
+                    {job.status}
+                  </span>
+                  <span className="text-xs text-slate-400">@{job.creatorHandle}</span>
+                  <span className="text-xs text-slate-500">
+                    scheduled {new Date(job.scheduledFor).toLocaleString()}
+                  </span>
+                </div>
+                <p className="line-clamp-1 text-sm text-slate-200">{job.sourcePostUrl}</p>
+                {job.publishedPostUrl ? (
+                  <a
+                    href={job.publishedPostUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 inline-block text-xs text-cyan-300 underline decoration-dotted underline-offset-4"
+                  >
+                    {job.publishedPostUrl}
+                  </a>
+                ) : null}
+                {job.failureReason ? (
+                  <p className="mt-2 text-xs text-rose-300">{job.failureReason}</p>
+                ) : null}
               </article>
             ))}
           </div>

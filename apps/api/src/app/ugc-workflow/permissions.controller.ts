@@ -13,6 +13,11 @@ export class PermissionsController {
     return this.workflowService.listPending();
   }
 
+  @Get('approved-ready')
+  listApprovedReady() {
+    return this.workflowService.listApprovedReady();
+  }
+
   @Post(':id/request')
   requestPermission(
     @Param('id') permissionId: string,

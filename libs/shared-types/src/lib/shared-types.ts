@@ -6,6 +6,12 @@ export type PermissionStatus =
   | 'REVOKED'
   | 'PUBLISHED';
 
+export type PublishJobStatus =
+  | 'QUEUED'
+  | 'PROCESSING'
+  | 'PUBLISHED'
+  | 'FAILED';
+
 export const PENDING_PERMISSION_STATUSES: PermissionStatus[] = [
   'DISCOVERED',
   'PERMISSION_REQUESTED',
@@ -30,6 +36,10 @@ export interface RejectPermissionInput {
   reason?: string;
 }
 
+export interface SchedulePublishInput {
+  scheduledFor?: string;
+}
+
 export interface PermissionQueueItem {
   permissionId: string;
   status: PermissionStatus;
@@ -44,4 +54,20 @@ export interface PermissionQueueItem {
   requestMessage: string | null;
   consentProofText: string | null;
   rejectionReason: string | null;
+  publishedAt: string | null;
+  publishedPostUrl: string | null;
+}
+
+export interface PublishJobItem {
+  publishJobId: string;
+  permissionId: string;
+  status: PublishJobStatus;
+  scheduledFor: string;
+  startedAt: string | null;
+  completedAt: string | null;
+  failedAt: string | null;
+  failureReason: string | null;
+  publishedPostUrl: string | null;
+  sourcePostUrl: string;
+  creatorHandle: string;
 }

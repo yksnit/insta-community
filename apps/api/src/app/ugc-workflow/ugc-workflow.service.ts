@@ -4,7 +4,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { PermissionStatus, Prisma, type PrismaClient } from '@prisma/client';
+import { PermissionStatus, Prisma, PublishJobStatus } from '@prisma/client';
 import type { PermissionQueueItem } from '@nx-bootstrap/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ApprovePermissionDto } from './dto/approve-permission.dto';
@@ -108,6 +108,26 @@ export class UgcWorkflowService {
     return permissions.map((permission) => this.toQueueItem(permission));
   }
 
+  async listApprovedReady(): Promise<PermissionQueueItem[]> {
+    const permissions = await this.prisma.permission.findMany({
+      where: {
+        status: PermissionStatus.APPROVED,
+      },
+      include: {
+        post: {
+          include: {
+            creator: true,
+          },
+        },
+      },
+      orderBy: {
+        approvedAt: 'asc',
+      },
+    });
+
+    return permissions.map((permission) => this.toQueueItem(permission));
+  }
+
   async requestPermission(
     permissionId: string,
     input: RequestPermissionDto,
@@ -193,6 +213,26 @@ export class UgcWorkflowService {
           permissionId: permission.id,
           metadata: {
             consentProofText,
+          },
+        },
+      });
+
+      const publishJob = await tx.publishJob.create({
+        data: {
+          permissionId: permission.id,
+          status: PublishJobStatus.QUEUED,
+          scheduledFor: now,
+        },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          action: 'PUBLISH_JOB_QUEUED',
+          postId: permission.postId,
+          permissionId: permission.id,
+          metadata: {
+            publishJobId: publishJob.id,
+            scheduledFor: publishJob.scheduledFor.toISOString(),
           },
         },
       });
@@ -284,6 +324,8 @@ export class UgcWorkflowService {
       requestMessage: permission.requestMessage,
       consentProofText: permission.consentProofText,
       rejectionReason: permission.rejectionReason,
+      publishedAt: permission.publishedAt?.toISOString() ?? null,
+      publishedPostUrl: permission.publishedPostUrl,
     };
   }
 

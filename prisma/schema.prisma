@@ -16,6 +16,13 @@ enum PermissionStatus {
   PUBLISHED
 }
 
+enum PublishJobStatus {
+  QUEUED
+  PROCESSING
+  PUBLISHED
+  FAILED
+}
+
 model Creator {
   id          String   @id @default(cuid())
   handle      String   @unique
@@ -51,12 +58,32 @@ model Permission {
   consentProofText      String?
   consentProofCapturedAt DateTime?
   rejectionReason       String?
+  publishedAt           DateTime?
+  publishedPostUrl      String?
   createdAt             DateTime         @default(now())
   updatedAt             DateTime         @updatedAt
   post                  Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
   auditLogs             AuditLog[]
+  publishJob            PublishJob?
 
   @@index([status])
+}
+
+model PublishJob {
+  id              String         @id @default(cuid())
+  permissionId    String         @unique
+  status          PublishJobStatus @default(QUEUED)
+  scheduledFor    DateTime       @default(now())
+  startedAt       DateTime?
+  completedAt     DateTime?
+  failedAt        DateTime?
+  failureReason   String?
+  publishedPostUrl String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+  permission      Permission     @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@index([status, scheduledFor])
 }
 
 model AuditLog {
