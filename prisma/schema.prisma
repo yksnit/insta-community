@@ -23,6 +23,12 @@ enum PublishJobStatus {
   FAILED
 }
 
+enum IngestionRunStatus {
+  STARTED
+  COMPLETED
+  FAILED
+}
+
 model Creator {
   id          String   @id @default(cuid())
   handle      String   @unique
@@ -95,4 +101,23 @@ model AuditLog {
   permissionId String?
   post         Post?       @relation(fields: [postId], references: [id], onDelete: SetNull)
   permission   Permission? @relation(fields: [permissionId], references: [id], onDelete: SetNull)
+}
+
+model IngestionRun {
+  id            String            @id @default(cuid())
+  status        IngestionRunStatus @default(STARTED)
+  hashtags      String[]
+  fetchedCount  Int               @default(0)
+  insertedCount Int               @default(0)
+  duplicateCount Int              @default(0)
+  invalidCount  Int               @default(0)
+  failedCount   Int               @default(0)
+  startedAt     DateTime          @default(now())
+  completedAt   DateTime?
+  failedAt      DateTime?
+  errorMessage  String?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  @@index([status, startedAt])
 }

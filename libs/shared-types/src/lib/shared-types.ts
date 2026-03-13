@@ -12,6 +12,9 @@ export type PublishJobStatus =
   | 'PUBLISHED'
   | 'FAILED';
 
+export type IngestionRunStatus = 'STARTED' | 'COMPLETED' | 'FAILED';
+export type IngestionProcessStatus = IngestionRunStatus | 'SKIPPED';
+
 export const PENDING_PERMISSION_STATUSES: PermissionStatus[] = [
   'DISCOVERED',
   'PERMISSION_REQUESTED',
@@ -70,4 +73,32 @@ export interface PublishJobItem {
   publishedPostUrl: string | null;
   sourcePostUrl: string;
   creatorHandle: string;
+}
+
+export interface IngestionRunItem {
+  runId: string;
+  status: IngestionRunStatus;
+  hashtags: string[];
+  fetchedCount: number;
+  insertedCount: number;
+  duplicateCount: number;
+  invalidCount: number;
+  failedCount: number;
+  startedAt: string;
+  completedAt: string | null;
+  errorMessage: string | null;
+}
+
+export interface IngestionProcessResult {
+  runId: string | null;
+  status: IngestionProcessStatus;
+  hashtags: string[];
+  fetchedCount: number;
+  insertedCount: number;
+  duplicateCount: number;
+  invalidCount: number;
+  failedCount: number;
+  startedAt: string;
+  completedAt: string | null;
+  errorMessage: string | null;
 }

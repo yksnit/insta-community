@@ -88,13 +88,27 @@ Implemented endpoints:
 - `POST /api/permissions/:id/reject`
 - `GET /api/publish-jobs`
 - `POST /api/publish-jobs/process-now`
+- `POST /api/ingestion/process-now`
+- `GET /api/ingestion/runs`
 
 Behavior:
 
 - Approving a permission automatically creates a queued publish job.
 - Background worker processes queued jobs and marks permissions as published.
+- Ingestion worker polls configured hashtags and auto-creates candidates.
+- Duplicate source URLs are skipped (in-run and already-existing DB rows).
 
-Data model lives in `prisma/schema.prisma` (`Creator`, `Post`, `Permission`, `PublishJob`, `AuditLog`).
+Data model lives in `prisma/schema.prisma` (`Creator`, `Post`, `Permission`, `PublishJob`, `AuditLog`, `IngestionRun`).
+
+Ingestion environment variables:
+
+- `INGESTION_ENABLED=true|false`
+- `INGESTION_HASHTAGS=abudhabi,visitabudhabi`
+- `INGESTION_POLL_MS=60000`
+- `INGESTION_BATCH_SIZE=20`
+- `INSTAGRAM_USER_ID=<instagram-business-user-id>`
+- `INSTAGRAM_ACCESS_TOKEN=<long-lived-token>`
+- `INSTAGRAM_GRAPH_BASE_URL=https://graph.facebook.com/v22.0`
 
 ## Docker Troubleshooting
 
