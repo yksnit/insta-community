@@ -17,6 +17,9 @@ Base Nx monorepo for `i.love.abudhabi` with:
 
 ```bash
 pnpm install
+pnpm prisma:generate
+# run once when DB is available:
+# DATABASE_URL=postgres://postgres:postgres@localhost:5432/insta_community pnpm prisma db push
 pnpm dev:api
 pnpm dev:admin
 ```
@@ -40,6 +43,7 @@ Docker services:
 - `redis` on `localhost:6379`
 
 Hot reload is configured with polling for Docker Desktop compatibility.
+API container automatically runs `prisma db push` on startup to create/update tables.
 
 ## Useful Commands
 
@@ -71,6 +75,18 @@ scripts/
 ## Environment
 
 Copy `.env.example` to `.env` when needed and adjust values for your setup.
+
+## Core Permission Workflow (MVP)
+
+Implemented endpoints:
+
+- `POST /api/candidates`
+- `GET /api/permissions/pending`
+- `POST /api/permissions/:id/request`
+- `POST /api/permissions/:id/approve`
+- `POST /api/permissions/:id/reject`
+
+Data model lives in `prisma/schema.prisma` (`Creator`, `Post`, `Permission`, `AuditLog`).
 
 ## Docker Troubleshooting
 

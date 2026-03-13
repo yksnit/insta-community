@@ -1,9 +1,11 @@
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
+import { PrismaModule } from './prisma/prisma.module';
 import { AppService } from './app.service';
+import { UgcWorkflowModule } from './ugc-workflow/ugc-workflow.module';
 
 @Module({
-  imports: [],
+  imports: [PrismaModule, UgcWorkflowModule],
   controllers: [AppController],
   providers: [AppService],
 })

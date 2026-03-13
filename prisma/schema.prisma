@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PermissionStatus {
+  DISCOVERED
+  PERMISSION_REQUESTED
+  APPROVED
+  REJECTED
+  REVOKED
+  PUBLISHED
+}
+
+model Creator {
+  id          String   @id @default(cuid())
+  handle      String   @unique
+  displayName String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  posts       Post[]
+}
+
+model Post {
+  id            String     @id @default(cuid())
+  sourcePostUrl String     @unique
+  matchedHashtag String
+  caption       String?
+  discoveredAt  DateTime   @default(now())
+  createdAt     DateTime   @default(now())
+  updatedAt     DateTime   @updatedAt
+  creatorId     String
+  creator       Creator    @relation(fields: [creatorId], references: [id], onDelete: Restrict)
+  permission    Permission?
+  auditLogs     AuditLog[]
+}
+
+model Permission {
+  id                    String           @id @default(cuid())
+  postId                String           @unique
+  status                PermissionStatus @default(DISCOVERED)
+  requestMessage        String?
+  requestedAt           DateTime?
+  approvedAt            DateTime?
+  rejectedAt            DateTime?
+  revokedAt             DateTime?
+  consentProofText      String?
+  consentProofCapturedAt DateTime?
+  rejectionReason       String?
+  createdAt             DateTime         @default(now())
+  updatedAt             DateTime         @updatedAt
+  post                  Post             @relation(fields: [postId], references: [id], onDelete: Cascade)
+  auditLogs             AuditLog[]
+
+  @@index([status])
+}
+
+model AuditLog {
+  id           String      @id @default(cuid())
+  action       String
+  metadata     Json?
+  createdAt    DateTime    @default(now())
+  postId       String?
+  permissionId String?
+  post         Post?       @relation(fields: [postId], references: [id], onDelete: SetNull)
+  permission   Permission? @relation(fields: [permissionId], references: [id], onDelete: SetNull)
+}

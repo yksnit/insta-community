@@ -30,7 +30,7 @@ services:
       dockerfile: Dockerfile.dev
     working_dir: /workspace
     command: >
-      sh -lc "./scripts/docker/ensure-deps.sh pnpm nx serve api"
+      sh -lc "./scripts/docker/start-api.sh"
     environment:
       NODE_ENV: development
       HOST: 0.0.0.0

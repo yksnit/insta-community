@@ -6,5 +6,6 @@ ENV PATH=$PNPM_HOME:$PATH
 WORKDIR /workspace
 
 RUN corepack enable pnpm
+RUN apt-get update -y && apt-get install -y openssl && rm -rf /var/lib/apt/lists/*
 
 CMD ["bash"]
