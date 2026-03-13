@@ -1,0 +1,8 @@
+.git
+.gitignore
+.nx
+dist
+node_modules
+tmp
+coverage
+*.log
