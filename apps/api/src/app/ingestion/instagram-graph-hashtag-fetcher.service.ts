@@ -58,7 +58,7 @@ export class InstagramGraphHashtagFetcherService
       {
         params: {
           user_id: this.userId,
-          fields: 'id,caption,permalink,username',
+          fields: 'id,caption,permalink',
           limit,
           access_token: this.accessToken,
         },

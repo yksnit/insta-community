@@ -19,4 +19,15 @@ export class IngestionController {
 
     return this.ingestionService.listRuns();
   }
+
+  @Get('posts')
+  fetchPosts(
+    @Query('hashtag') hashtag?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.ingestionService.fetchDebugPosts(
+      hashtag ?? 'abudhabi',
+      Number(limit ?? '10'),
+    );
+  }
 }

@@ -102,3 +102,17 @@ export interface IngestionProcessResult {
   completedAt: string | null;
   errorMessage: string | null;
 }
+
+export interface DebugHashtagPost {
+  sourcePostUrl: string;
+  creatorHandle: string;
+  caption: string | null;
+}
+
+export interface DebugHashtagPostsResult {
+  hashtag: string;
+  limit: number;
+  count: number;
+  fetchedAt: string;
+  posts: DebugHashtagPost[];
+}

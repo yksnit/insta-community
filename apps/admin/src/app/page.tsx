@@ -48,6 +48,40 @@ function publishBadge(status: PublishJobItem['status']): string {
   }
 }
 
+function buildInstagramEmbedUrl(sourcePostUrl: string): string | null {
+  try {
+    const parsedUrl = new URL(sourcePostUrl);
+    const hostname = parsedUrl.hostname.toLowerCase();
+    const isInstagramHost =
+      hostname === 'instagram.com' || hostname.endsWith('.instagram.com');
+
+    if (!isInstagramHost) {
+      return null;
+    }
+
+    const [pathType, shortcode] = parsedUrl.pathname
+      .split('/')
+      .filter((segment) => segment.length > 0);
+
+    if (!pathType || !shortcode) {
+      return null;
+    }
+
+    const normalizedPathType = pathType.toLowerCase();
+    if (
+      normalizedPathType !== 'p' &&
+      normalizedPathType !== 'reel' &&
+      normalizedPathType !== 'tv'
+    ) {
+      return null;
+    }
+
+    return `https://www.instagram.com/${normalizedPathType}/${shortcode}/embed`;
+  } catch {
+    return null;
+  }
+}
+
 export default function Index() {
   const apiUrl = useMemo(
     () => process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3333/api',
@@ -309,73 +343,95 @@ export default function Index() {
           ) : null}
 
           <div className="grid gap-3">
-            {pendingQueue.map((permission) => (
-              <article
-                key={permission.permissionId}
-                className="rounded-xl border border-slate-800 bg-slate-900/60 p-4"
-              >
-                <div className="mb-2 flex flex-wrap items-center gap-2">
-                  <span
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${permissionBadge(permission.status)}`}
-                  >
-                    {permission.status}
-                  </span>
-                  <span className="text-xs text-slate-400">
-                    @{permission.creatorHandle}
-                  </span>
-                  <span className="text-xs text-slate-500">
-                    {permission.matchedHashtag}
-                  </span>
-                </div>
+            {pendingQueue.map((permission) => {
+              const embedUrl = buildInstagramEmbedUrl(permission.sourcePostUrl);
 
-                <a
-                  href={permission.sourcePostUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="line-clamp-1 text-sm text-cyan-300 underline decoration-dotted underline-offset-4"
+              return (
+                <article
+                  key={permission.permissionId}
+                  className="rounded-xl border border-slate-800 bg-slate-900/60 p-4"
                 >
-                  {permission.sourcePostUrl}
-                </a>
-
-                {permission.caption ? (
-                  <p className="mt-2 text-sm text-slate-300">{permission.caption}</p>
-                ) : null}
-
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {permission.status === 'DISCOVERED' ? (
-                    <button
-                      type="button"
-                      onClick={() => void runTransition(permission, 'request')}
-                      disabled={isSaving}
-                      className="rounded-md bg-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-950 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-70"
+                  <div className="mb-2 flex flex-wrap items-center gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-1 text-xs font-semibold ${permissionBadge(permission.status)}`}
                     >
-                      Request Permission
-                    </button>
+                      {permission.status}
+                    </span>
+                    <span className="text-xs text-slate-400">
+                      @{permission.creatorHandle}
+                    </span>
+                    <span className="text-xs text-slate-500">
+                      {permission.matchedHashtag}
+                    </span>
+                  </div>
+
+                  <a
+                    href={permission.sourcePostUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="line-clamp-1 text-sm text-cyan-300 underline decoration-dotted underline-offset-4"
+                  >
+                    {permission.sourcePostUrl}
+                  </a>
+
+                  {embedUrl ? (
+                    <div className="mt-3 overflow-hidden rounded-lg border border-slate-800 bg-slate-950/70">
+                      <iframe
+                        src={embedUrl}
+                        title={`Instagram preview for @${permission.creatorHandle}`}
+                        className="h-[520px] w-full"
+                        loading="lazy"
+                        allow="encrypted-media"
+                      />
+                    </div>
+                  ) : (
+                    <p className="mt-2 text-xs text-slate-500">
+                      Preview unavailable for this URL.
+                    </p>
+                  )}
+
+                  {permission.caption ? (
+                    <p className="mt-2 text-sm text-slate-300">
+                      {permission.caption}
+                    </p>
                   ) : null}
 
-                  {permission.status === 'PERMISSION_REQUESTED' ? (
-                    <>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {permission.status === 'DISCOVERED' ? (
                       <button
                         type="button"
-                        onClick={() => void runTransition(permission, 'approve')}
+                        onClick={() => void runTransition(permission, 'request')}
                         disabled={isSaving}
-                        className="rounded-md bg-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-950 transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-70"
+                        className="rounded-md bg-amber-300 px-3 py-1.5 text-xs font-semibold text-amber-950 transition hover:bg-amber-200 disabled:cursor-not-allowed disabled:opacity-70"
                       >
-                        Approve (Auto Queue)
+                        Request Permission
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => void runTransition(permission, 'reject')}
-                        disabled={isSaving}
-                        className="rounded-md bg-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-950 transition hover:bg-rose-200 disabled:cursor-not-allowed disabled:opacity-70"
-                      >
-                        Reject
-                      </button>
-                    </>
-                  ) : null}
-                </div>
-              </article>
-            ))}
+                    ) : null}
+
+                    {permission.status === 'PERMISSION_REQUESTED' ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => void runTransition(permission, 'approve')}
+                          disabled={isSaving}
+                          className="rounded-md bg-emerald-300 px-3 py-1.5 text-xs font-semibold text-emerald-950 transition hover:bg-emerald-200 disabled:cursor-not-allowed disabled:opacity-70"
+                        >
+                          Approve (Auto Queue)
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void runTransition(permission, 'reject')}
+                          disabled={isSaving}
+                          className="rounded-md bg-rose-300 px-3 py-1.5 text-xs font-semibold text-rose-950 transition hover:bg-rose-200 disabled:cursor-not-allowed disabled:opacity-70"
+                        >
+                          Reject
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </section>
 

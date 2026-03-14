@@ -173,4 +173,32 @@ describe('IngestionService', () => {
     expect(prisma.ingestionRun.create).not.toHaveBeenCalled();
     expect(fetcher.fetchByHashtag).not.toHaveBeenCalled();
   });
+
+  it('fetches debug hashtag posts without creating candidates', async () => {
+    const { service, workflow, fetcher } = createSubject();
+    fetcher.fetchByHashtag.mockResolvedValue([
+      {
+        sourcePostUrl: 'https://instagram.com/p/POST111',
+        creatorHandle: 'creator1',
+        caption: 'First',
+      },
+      {
+        sourcePostUrl: 'https://instagram.com/p/POST222',
+        creatorHandle: 'creator2',
+        caption: 'Second',
+      },
+    ]);
+
+    const result = await service.fetchDebugPosts('#AbuDhabi', 10);
+
+    expect(fetcher.fetchByHashtag).toHaveBeenCalledWith('abudhabi', 10);
+    expect(workflow.createCandidate).not.toHaveBeenCalled();
+    expect(result).toEqual(
+      expect.objectContaining({
+        hashtag: '#abudhabi',
+        limit: 10,
+        count: 2,
+      }),
+    );
+  });
 });

@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { IngestionRunStatus } from '@prisma/client';
 import type {
+  DebugHashtagPostsResult,
   IngestionProcessResult,
   IngestionRunItem,
 } from '@nx-bootstrap/shared-types';
@@ -240,6 +241,27 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
     }));
   }
 
+  async fetchDebugPosts(
+    rawHashtag = 'abudhabi',
+    rawLimit = 10,
+  ): Promise<DebugHashtagPostsResult> {
+    const hashtag = this.normalizeHashtag(rawHashtag);
+    const limit = this.normalizeLimit(rawLimit, 10, 1, 50);
+    const posts = await this.hashtagFetcher.fetchByHashtag(hashtag, limit);
+
+    return {
+      hashtag: `#${hashtag}`,
+      limit,
+      count: posts.length,
+      fetchedAt: new Date().toISOString(),
+      posts: posts.map((post) => ({
+        sourcePostUrl: post.sourcePostUrl,
+        creatorHandle: post.creatorHandle,
+        caption: post.caption ?? null,
+      })),
+    };
+  }
+
   private skippedResult(): IngestionProcessResult {
     return {
       runId: null,
@@ -262,6 +284,24 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
       .map((value) => value.trim().replace(/^#+/, '').toLowerCase())
       .filter((value) => value.length > 0);
     return [...new Set(normalized)];
+  }
+
+  private normalizeHashtag(rawHashtag: string): string {
+    const value = rawHashtag.trim().replace(/^#+/, '').toLowerCase();
+    return value.length > 0 ? value : 'abudhabi';
+  }
+
+  private normalizeLimit(
+    value: number,
+    fallback: number,
+    min: number,
+    max: number,
+  ): number {
+    if (!Number.isFinite(value)) {
+      return fallback;
+    }
+    const normalized = Math.floor(value);
+    return Math.max(min, Math.min(max, normalized));
   }
 
   private parsePositiveNumber(
