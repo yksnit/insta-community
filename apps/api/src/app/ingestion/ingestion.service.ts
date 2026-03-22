@@ -115,9 +115,9 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
           continue;
         }
 
-        fetchedCount += media.length;
+        fetchedCount += media.posts.length;
 
-        for (const post of media) {
+        for (const post of media.posts) {
           const normalizedUrl = this.normalizeUrl(post.sourcePostUrl);
           if (!normalizedUrl) {
             invalidCount += 1;
@@ -244,17 +244,23 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
   async fetchDebugPosts(
     rawHashtag = 'abudhabi',
     rawLimit = 10,
+    rawAfter?: string,
   ): Promise<DebugHashtagPostsResult> {
     const hashtag = this.normalizeHashtag(rawHashtag);
     const limit = this.normalizeLimit(rawLimit, 10, 1, 50);
-    const posts = await this.hashtagFetcher.fetchByHashtag(hashtag, limit);
+    const after =
+      typeof rawAfter === 'string' && rawAfter.trim().length > 0
+        ? rawAfter.trim()
+        : undefined;
+    const result = await this.hashtagFetcher.fetchByHashtag(hashtag, limit, after);
 
     return {
       hashtag: `#${hashtag}`,
       limit,
-      count: posts.length,
+      count: result.posts.length,
+      nextCursor: result.nextCursor,
       fetchedAt: new Date().toISOString(),
-      posts: posts.map((post) => ({
+      posts: result.posts.map((post) => ({
         sourcePostUrl: post.sourcePostUrl,
         creatorHandle: post.creatorHandle,
         caption: post.caption ?? null,

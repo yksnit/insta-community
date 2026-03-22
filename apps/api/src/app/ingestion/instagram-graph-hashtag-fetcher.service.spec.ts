@@ -22,7 +22,7 @@ describe('InstagramGraphHashtagFetcherService', () => {
     process.env = originalEnv;
   });
 
-  it('requests supported recent_media fields only (no username)', async () => {
+  it('returns posts and pagination cursor for recent_media requests', async () => {
     mockedAxios.get
       .mockResolvedValueOnce({
         data: {
@@ -37,23 +37,33 @@ describe('InstagramGraphHashtagFetcherService', () => {
               caption: 'caption',
             },
           ],
+          paging: {
+            cursors: {
+              after: 'cursor-after-1',
+            },
+          },
         },
       } as never);
 
     const service = new InstagramGraphHashtagFetcherService();
-    const posts = await service.fetchByHashtag('abudhabi', 10);
+    const result = await service.fetchByHashtag('abudhabi', 1, 'cursor-before-1');
 
-    expect(posts).toEqual([
-      {
-        sourcePostUrl: 'https://www.instagram.com/reel/DV3zbwNjeYd/',
-        creatorHandle: 'unknown',
-        caption: 'caption',
-      },
-    ]);
+    expect(result).toEqual({
+      nextCursor: 'cursor-after-1',
+      posts: [
+        {
+          sourcePostUrl: 'https://www.instagram.com/reel/DV3zbwNjeYd/',
+          creatorHandle: 'unknown',
+          caption: 'caption',
+        },
+      ],
+    });
 
     const recentMediaRequestConfig = mockedAxios.get.mock.calls[1]?.[1] as {
-      params: { fields: string };
+      params: { fields: string; limit: number; after: string };
     };
     expect(recentMediaRequestConfig.params.fields).toBe('id,caption,permalink');
+    expect(recentMediaRequestConfig.params.limit).toBe(1);
+    expect(recentMediaRequestConfig.params.after).toBe('cursor-before-1');
   });
 });

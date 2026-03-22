@@ -24,10 +24,12 @@ export class IngestionController {
   fetchPosts(
     @Query('hashtag') hashtag?: string,
     @Query('limit') limit?: string,
+    @Query('after') after?: string,
   ) {
     return this.ingestionService.fetchDebugPosts(
       hashtag ?? 'abudhabi',
-      Number(limit ?? '10'),
+      Number(limit ?? '1'),
+      after,
     );
   }
 }

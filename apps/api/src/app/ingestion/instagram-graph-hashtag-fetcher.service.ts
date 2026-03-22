@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import axios from 'axios';
 import type {
+  HashtagFetchResult,
   HashtagMediaCandidate,
   InstagramHashtagFetcher,
 } from './instagram-hashtag-fetcher';
@@ -15,6 +16,11 @@ type RecentMediaResponse = {
     caption?: string;
     username?: string;
   }>;
+  paging?: {
+    cursors?: {
+      after?: string;
+    };
+  };
 };
 
 @Injectable()
@@ -32,7 +38,8 @@ export class InstagramGraphHashtagFetcherService
   async fetchByHashtag(
     hashtag: string,
     limit: number,
-  ): Promise<HashtagMediaCandidate[]> {
+    after?: string,
+  ): Promise<HashtagFetchResult> {
     if (!this.userId || !this.accessToken) {
       if (!this.warnedForMissingCredentials) {
         this.warnedForMissingCredentials = true;
@@ -40,17 +47,17 @@ export class InstagramGraphHashtagFetcherService
           'Instagram credentials are missing. Set INSTAGRAM_USER_ID and INSTAGRAM_ACCESS_TOKEN to enable ingestion.',
         );
       }
-      return [];
+      return { posts: [], nextCursor: null };
     }
 
     const normalizedHashtag = hashtag.replace(/^#+/, '').trim().toLowerCase();
     if (!normalizedHashtag) {
-      return [];
+      return { posts: [], nextCursor: null };
     }
 
     const hashtagId = await this.lookupHashtagId(normalizedHashtag);
     if (!hashtagId) {
-      return [];
+      return { posts: [], nextCursor: null };
     }
 
     const response = await axios.get<RecentMediaResponse>(
@@ -60,13 +67,14 @@ export class InstagramGraphHashtagFetcherService
           user_id: this.userId,
           fields: 'id,caption,permalink',
           limit,
+          ...(after ? { after } : {}),
           access_token: this.accessToken,
         },
       },
     );
 
     const rows = response.data.data ?? [];
-    return rows.flatMap((row) => {
+    const posts = rows.flatMap((row) => {
       const permalink = row.permalink?.trim();
       if (!permalink) {
         return [];
@@ -81,6 +89,8 @@ export class InstagramGraphHashtagFetcherService
         },
       ];
     });
+    const nextCursor = response.data.paging?.cursors?.after ?? null;
+    return { posts, nextCursor };
   }
 
   private async lookupHashtagId(hashtag: string): Promise<string | null> {

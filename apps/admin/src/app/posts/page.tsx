@@ -13,15 +13,29 @@ export default function PostsDebugPage() {
   const [data, setData] = useState<DebugHashtagPostsResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [isFetchingMore, setIsFetchingMore] = useState(false);
 
-  const loadPosts = async () => {
-    setIsLoading(true);
+  const loadPosts = async (options?: { after?: string; append?: boolean }) => {
+    const append = options?.append ?? false;
+    const after = options?.after;
+
+    if (append) {
+      setIsFetchingMore(true);
+    } else {
+      setIsLoading(true);
+    }
     setError(null);
 
     try {
-      const response = await fetch(
-        `${apiUrl}/ingestion/posts?hashtag=abudhabi&limit=10`,
-      );
+      const params = new URLSearchParams({
+        hashtag: 'abudhabi',
+        limit: '1',
+      });
+      if (after) {
+        params.set('after', after);
+      }
+
+      const response = await fetch(`${apiUrl}/ingestion/posts?${params}`);
 
       if (!response.ok) {
         const message = await response.text();
@@ -29,19 +43,34 @@ export default function PostsDebugPage() {
       }
 
       const nextData = (await response.json()) as DebugHashtagPostsResult;
-      setData(nextData);
+      setData((currentData) => {
+        if (!append || !currentData) {
+          return nextData;
+        }
+
+        const mergedPosts = [...currentData.posts, ...nextData.posts];
+        return {
+          ...nextData,
+          count: mergedPosts.length,
+          posts: mergedPosts,
+        };
+      });
     } catch (caughtError) {
       const message =
         caughtError instanceof Error ? caughtError.message : 'Unknown error';
       setError(message);
     } finally {
-      setIsLoading(false);
+      if (append) {
+        setIsFetchingMore(false);
+      } else {
+        setIsLoading(false);
+      }
     }
   };
 
   useEffect(() => {
     void loadPosts();
-  }, []);
+  }, [apiUrl]);
 
   return (
     <main className="min-h-screen bg-slate-950 px-6 py-10 text-slate-100">
@@ -63,9 +92,23 @@ export default function PostsDebugPage() {
               onClick={() => {
                 void loadPosts();
               }}
+              disabled={isLoading || isFetchingMore}
               className="rounded-lg border border-cyan-300/50 bg-cyan-500/10 px-4 py-2 text-sm font-medium text-cyan-200 transition hover:bg-cyan-500/20"
             >
               Refresh
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!data?.nextCursor) {
+                  return;
+                }
+                void loadPosts({ after: data.nextCursor, append: true });
+              }}
+              disabled={isLoading || isFetchingMore || !data?.nextCursor}
+              className="rounded-lg border border-emerald-300/50 bg-emerald-500/10 px-4 py-2 text-sm font-medium text-emerald-200 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {isFetchingMore ? 'Fetching...' : 'Fetch next post'}
             </button>
             <Link
               href="/"
@@ -93,7 +136,7 @@ export default function PostsDebugPage() {
             <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-slate-300">
               <span>Fetched: {data?.fetchedAt ?? '-'}</span>
               <span>Count: {data?.count ?? 0}</span>
-              <span>Limit: {data?.limit ?? 10}</span>
+              <span>Limit: {data?.limit ?? 1}</span>
             </div>
 
             <ul className="space-y-3">

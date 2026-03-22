@@ -114,5 +114,6 @@ export interface DebugHashtagPostsResult {
   limit: number;
   count: number;
   fetchedAt: string;
+  nextCursor: string | null;
   posts: DebugHashtagPost[];
 }

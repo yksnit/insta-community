@@ -70,30 +70,36 @@ describe('IngestionService', () => {
     const { service, prisma, workflow, fetcher } = createSubject();
 
     fetcher.fetchByHashtag
-      .mockResolvedValueOnce([
-        {
-          sourcePostUrl: 'https://instagram.com/p/AAA111',
-          creatorHandle: 'creator1',
-          caption: 'First',
-        },
-        {
-          sourcePostUrl: 'https://instagram.com/p/BBB222',
-          creatorHandle: 'creator2',
-          caption: 'Second',
-        },
-      ])
-      .mockResolvedValueOnce([
-        {
-          sourcePostUrl: 'https://instagram.com/p/BBB222',
-          creatorHandle: 'creator2',
-          caption: 'Duplicate across hashtags',
-        },
-        {
-          sourcePostUrl: 'https://instagram.com/p/CCC333',
-          creatorHandle: 'creator3',
-          caption: 'Conflicts with existing DB row',
-        },
-      ]);
+      .mockResolvedValueOnce({
+        posts: [
+          {
+            sourcePostUrl: 'https://instagram.com/p/AAA111',
+            creatorHandle: 'creator1',
+            caption: 'First',
+          },
+          {
+            sourcePostUrl: 'https://instagram.com/p/BBB222',
+            creatorHandle: 'creator2',
+            caption: 'Second',
+          },
+        ],
+        nextCursor: null,
+      })
+      .mockResolvedValueOnce({
+        posts: [
+          {
+            sourcePostUrl: 'https://instagram.com/p/BBB222',
+            creatorHandle: 'creator2',
+            caption: 'Duplicate across hashtags',
+          },
+          {
+            sourcePostUrl: 'https://instagram.com/p/CCC333',
+            creatorHandle: 'creator3',
+            caption: 'Conflicts with existing DB row',
+          },
+        ],
+        nextCursor: null,
+      });
 
     workflow.createCandidate.mockImplementation(
       async (input: { sourcePostUrl: string }) => {
@@ -176,28 +182,35 @@ describe('IngestionService', () => {
 
   it('fetches debug hashtag posts without creating candidates', async () => {
     const { service, workflow, fetcher } = createSubject();
-    fetcher.fetchByHashtag.mockResolvedValue([
-      {
-        sourcePostUrl: 'https://instagram.com/p/POST111',
-        creatorHandle: 'creator1',
-        caption: 'First',
-      },
-      {
-        sourcePostUrl: 'https://instagram.com/p/POST222',
-        creatorHandle: 'creator2',
-        caption: 'Second',
-      },
-    ]);
+    fetcher.fetchByHashtag.mockResolvedValue({
+      posts: [
+        {
+          sourcePostUrl: 'https://instagram.com/p/POST111',
+          creatorHandle: 'creator1',
+          caption: 'First',
+        },
+      ],
+      nextCursor: 'cursor-after-111',
+    });
 
-    const result = await service.fetchDebugPosts('#AbuDhabi', 10);
+    const result = await service.fetchDebugPosts(
+      '#AbuDhabi',
+      1,
+      'cursor-before-111',
+    );
 
-    expect(fetcher.fetchByHashtag).toHaveBeenCalledWith('abudhabi', 10);
+    expect(fetcher.fetchByHashtag).toHaveBeenCalledWith(
+      'abudhabi',
+      1,
+      'cursor-before-111',
+    );
     expect(workflow.createCandidate).not.toHaveBeenCalled();
     expect(result).toEqual(
       expect.objectContaining({
         hashtag: '#abudhabi',
-        limit: 10,
-        count: 2,
+        limit: 1,
+        count: 1,
+        nextCursor: 'cursor-after-111',
       }),
     );
   });
