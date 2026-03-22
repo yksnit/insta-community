@@ -76,31 +76,284 @@ scripts/
 
 Copy `.env.example` to `.env` when needed and adjust values for your setup.
 
-## Core Permission Workflow (MVP)
+## API Documentation
 
-Implemented endpoints:
+Base URL: `http://localhost:3333/api`
 
-- `POST /api/candidates`
-- `GET /api/permissions/pending`
-- `GET /api/permissions/approved-ready`
-- `POST /api/permissions/:id/request`
-- `POST /api/permissions/:id/approve`
-- `POST /api/permissions/:id/reject`
-- `GET /api/publish-jobs`
-- `POST /api/publish-jobs/process-now`
-- `POST /api/ingestion/process-now`
-- `GET /api/ingestion/runs`
+- JSON API (`Content-Type: application/json`)
+- No auth middleware is enabled in this repo yet
 
-Behavior:
+### Status Enums
+
+- `PermissionStatus`: `DISCOVERED | PERMISSION_REQUESTED | APPROVED | REJECTED | REVOKED | PUBLISHED`
+- `PublishJobStatus`: `QUEUED | PROCESSING | PUBLISHED | FAILED`
+- `IngestionRunStatus`: `STARTED | COMPLETED | FAILED`
+- `IngestionProcessStatus`: `STARTED | COMPLETED | FAILED | SKIPPED`
+
+### 1) Health
+
+#### `GET /api`
+
+Returns service status.
+
+Response:
+
+```json
+{
+  "message": "i.love.abudhabi API is running"
+}
+```
+
+### 2) Candidate Discovery + Permission Queue
+
+#### `POST /api/candidates`
+
+Create a candidate from a discovered Instagram post.
+
+Request body:
+
+```json
+{
+  "sourcePostUrl": "https://www.instagram.com/p/xxxx/",
+  "creatorHandle": "creator_handle",
+  "matchedHashtag": "#abudhabi",
+  "caption": "optional caption"
+}
+```
+
+Notes:
+
+- `sourcePostUrl` must be a valid URL.
+- `creatorHandle` is normalized (leading `@` removed, lowercased).
+- `matchedHashtag` is normalized to lowercase and stored with leading `#`.
+- Duplicate `sourcePostUrl` returns `409 Conflict`.
+
+Success response: `PermissionQueueItem`
+
+```json
+{
+  "permissionId": "clx...",
+  "status": "DISCOVERED",
+  "sourcePostUrl": "https://www.instagram.com/p/xxxx/",
+  "matchedHashtag": "#abudhabi",
+  "caption": "optional caption",
+  "creatorHandle": "creator_handle",
+  "discoveredAt": "2026-03-22T00:00:00.000Z",
+  "requestedAt": null,
+  "approvedAt": null,
+  "rejectedAt": null,
+  "requestMessage": null,
+  "consentProofText": null,
+  "rejectionReason": null,
+  "publishedAt": null,
+  "publishedPostUrl": null
+}
+```
+
+#### `GET /api/permissions/pending`
+
+Returns queue items with status:
+
+- `DISCOVERED`
+- `PERMISSION_REQUESTED`
+
+Response: `PermissionQueueItem[]`
+
+#### `GET /api/permissions/approved-ready`
+
+Returns queue items with status:
+
+- `APPROVED`
+
+Response: `PermissionQueueItem[]`
+
+#### `POST /api/permissions/:id/request`
+
+Move permission from `DISCOVERED` -> `PERMISSION_REQUESTED`.
+
+Request body:
+
+```json
+{
+  "requestMessage": "optional text sent to creator"
+}
+```
+
+Errors:
+
+- `404 Not Found` if permission id does not exist
+- `400 Bad Request` if current state is not `DISCOVERED`
+
+Success response: `PermissionQueueItem`
+
+#### `POST /api/permissions/:id/approve`
+
+Move permission from `PERMISSION_REQUESTED` -> `APPROVED`.
+Also creates a queued publish job immediately.
+
+Request body:
+
+```json
+{
+  "consentProofText": "screenshot link / legal note / consent evidence"
+}
+```
+
+Errors:
+
+- `404 Not Found` if permission id does not exist
+- `400 Bad Request` if current state is not `PERMISSION_REQUESTED`
+- `400 Bad Request` if `consentProofText` is missing/empty
+
+Success response: `PermissionQueueItem`
+
+#### `POST /api/permissions/:id/reject`
+
+Move permission from `DISCOVERED` or `PERMISSION_REQUESTED` -> `REJECTED`.
+
+Request body:
+
+```json
+{
+  "reason": "optional rejection reason"
+}
+```
+
+Errors:
+
+- `404 Not Found` if permission id does not exist
+- `400 Bad Request` if current state is not `DISCOVERED` or `PERMISSION_REQUESTED`
+
+Success response: `PermissionQueueItem`
+
+### 3) Publish Jobs
+
+#### `GET /api/publish-jobs?limit=50`
+
+List publish jobs ordered by newest first.
+
+Query params:
+
+- `limit` optional, must be positive number, default `50`
+
+Response: `PublishJobItem[]`
+
+```json
+{
+  "publishJobId": "clx...",
+  "permissionId": "clx...",
+  "status": "QUEUED",
+  "scheduledFor": "2026-03-22T00:00:00.000Z",
+  "startedAt": null,
+  "completedAt": null,
+  "failedAt": null,
+  "failureReason": null,
+  "publishedPostUrl": null,
+  "sourcePostUrl": "https://www.instagram.com/p/xxxx/",
+  "creatorHandle": "creator_handle"
+}
+```
+
+#### `POST /api/publish-jobs/process-now`
+
+Trigger one immediate publish processing cycle.
+
+Response:
+
+```json
+{
+  "processed": true
+}
+```
+
+Notes:
+
+- Background publish worker runs automatically every `15s`.
+- Current publish implementation is mocked and generates URLs like `https://instagram.com/p/mock-<id-suffix>`.
+
+### 4) Ingestion
+
+#### `POST /api/ingestion/process-now`
+
+Trigger one immediate ingestion run (or return `SKIPPED` when disabled/busy/not configured).
+
+Response: `IngestionProcessResult`
+
+```json
+{
+  "runId": "clx...",
+  "status": "COMPLETED",
+  "hashtags": ["abudhabi", "visitabudhabi"],
+  "fetchedCount": 10,
+  "insertedCount": 3,
+  "duplicateCount": 6,
+  "invalidCount": 1,
+  "failedCount": 0,
+  "startedAt": "2026-03-22T00:00:00.000Z",
+  "completedAt": "2026-03-22T00:00:03.000Z",
+  "errorMessage": null
+}
+```
+
+#### `GET /api/ingestion/runs?limit=20`
+
+List ingestion runs ordered by newest first.
+
+Query params:
+
+- `limit` optional, default `20`, max `200`
+
+Response: `IngestionRunItem[]`
+
+#### `GET /api/ingestion/posts?hashtag=abudhabi&limit=10&after=<cursor>`
+
+Debug endpoint to fetch posts directly from hashtag fetcher without inserting into DB.
+
+Query params:
+
+- `hashtag` optional, default `abudhabi`
+- `limit` optional:
+  - omitted -> `1`
+  - non-numeric -> fallback `10`
+  - final value normalized to integer range `1..50`
+- `after` optional cursor for pagination
+
+Response: `DebugHashtagPostsResult`
+
+```json
+{
+  "hashtag": "#abudhabi",
+  "limit": 10,
+  "count": 2,
+  "nextCursor": "QVFI...",
+  "fetchedAt": "2026-03-22T00:00:00.000Z",
+  "posts": [
+    {
+      "sourcePostUrl": "https://www.instagram.com/p/xxxx/",
+      "creatorHandle": "creator_handle",
+      "caption": "caption text"
+    }
+  ]
+}
+```
+
+### Workflow Behavior
 
 - Approving a permission automatically creates a queued publish job.
 - Background worker processes queued jobs and marks permissions as published.
 - Ingestion worker polls configured hashtags and auto-creates candidates.
 - Duplicate source URLs are skipped (in-run and already-existing DB rows).
 
-Data model lives in `prisma/schema.prisma` (`Creator`, `Post`, `Permission`, `PublishJob`, `AuditLog`, `IngestionRun`).
+Data model lives in `prisma/schema.prisma`:
 
-Ingestion environment variables:
+- `Creator`
+- `Post`
+- `Permission`
+- `PublishJob`
+- `AuditLog`
+- `IngestionRun`
+
+### Ingestion Environment Variables
 
 - `INGESTION_ENABLED=true|false`
 - `INGESTION_HASHTAGS=abudhabi,visitabudhabi`
