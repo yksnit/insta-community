@@ -167,6 +167,30 @@ Returns queue items with status:
 
 Response: `PermissionQueueItem[]`
 
+#### `GET /api/permissions/:id/media`
+
+Lazily resolve embeddable media preview for a permission card.
+
+Errors:
+
+- `404 Not Found` if permission id does not exist
+
+Response: `PermissionMediaPreview`
+
+```json
+{
+  "permissionId": "clx...",
+  "sourcePostUrl": "https://www.instagram.com/p/xxxx/",
+  "creatorHandle": "creator_handle",
+  "caption": "optional caption",
+  "embedUrl": "https://www.instagram.com/p/xxxx/embed"
+}
+```
+
+Notes:
+
+- `embedUrl` is `null` when the source URL cannot be converted to a supported Instagram embed URL.
+
 #### `POST /api/permissions/:id/request`
 
 Move permission from `DISCOVERED` -> `PERMISSION_REQUESTED`.
@@ -362,6 +386,8 @@ Data model lives in `prisma/schema.prisma`:
 - `INSTAGRAM_USER_ID=<instagram-business-user-id>`
 - `INSTAGRAM_ACCESS_TOKEN=<long-lived-token>`
 - `INSTAGRAM_GRAPH_BASE_URL=https://graph.facebook.com/v22.0`
+- `INSTAGRAM_GRAPH_RETRY_MAX_ATTEMPTS=3` (retries transient Graph API errors like code `4`)
+- `INSTAGRAM_GRAPH_RETRY_BASE_MS=2000` (exponential backoff base delay in milliseconds)
 
 ## Docker Troubleshooting
 

@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { PermissionQueueItem } from '@nx-bootstrap/shared-types';
 import Page from '../src/app/page';
 
@@ -60,6 +60,19 @@ describe('Page', () => {
           return Promise.resolve(jsonResponse([]));
         }
 
+        if (url.endsWith('/permissions/perm_1/media')) {
+          return Promise.resolve(
+            jsonResponse({
+              permissionId: 'perm_1',
+              sourcePostUrl:
+                'https://www.instagram.com/p/ABCdef12345/?img_index=1',
+              creatorHandle: 'creator_handle',
+              caption: 'A test caption',
+              embedUrl: 'https://www.instagram.com/p/ABCdef12345/embed',
+            }),
+          );
+        }
+
         return Promise.resolve(jsonResponse({ message: 'Not found' }, 404));
       },
     ) as typeof fetch;
@@ -76,12 +89,22 @@ describe('Page', () => {
     await screen.findByText('No candidates waiting for review.');
   });
 
-  it('renders an instagram preview iframe in pending review queue cards', async () => {
+  it('loads media only after clicking "Show Media" and reuses cached media', async () => {
     pendingItems = [
       buildPendingItem('https://www.instagram.com/p/ABCdef12345/?img_index=1'),
     ];
 
     render(<Page />);
+
+    const showMediaButton = await screen.findByRole('button', {
+      name: 'Show Media',
+    });
+    expect(showMediaButton).toBeTruthy();
+    expect(
+      screen.queryByTitle('Instagram preview for @creator_handle'),
+    ).toBeNull();
+
+    fireEvent.click(showMediaButton);
 
     const previewFrame = await screen.findByTitle(
       'Instagram preview for @creator_handle',
@@ -91,5 +114,23 @@ describe('Page', () => {
     expect(previewFrame.getAttribute('src')).toBe(
       'https://www.instagram.com/p/ABCdef12345/embed',
     );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByTitle('Instagram preview for @creator_handle');
+
+    const mediaCalls = (globalThis.fetch as jest.Mock).mock.calls.filter(
+      (call) => {
+        const input = call[0] as RequestInfo | URL;
+        const url =
+          typeof input === 'string'
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        return url.endsWith('/permissions/perm_1/media');
+      },
+    );
+
+    expect(mediaCalls).toHaveLength(1);
   });
 });

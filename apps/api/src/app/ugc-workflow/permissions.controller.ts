@@ -18,6 +18,11 @@ export class PermissionsController {
     return this.workflowService.listApprovedReady();
   }
 
+  @Get(':id/media')
+  getPermissionMedia(@Param('id') permissionId: string) {
+    return this.workflowService.getPermissionMedia(permissionId);
+  }
+
   @Post(':id/request')
   requestPermission(
     @Param('id') permissionId: string,

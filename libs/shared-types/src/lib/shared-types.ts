@@ -61,6 +61,14 @@ export interface PermissionQueueItem {
   publishedPostUrl: string | null;
 }
 
+export interface PermissionMediaPreview {
+  permissionId: string;
+  sourcePostUrl: string;
+  creatorHandle: string;
+  caption: string | null;
+  embedUrl: string | null;
+}
+
 export interface PublishJobItem {
   publishJobId: string;
   permissionId: string;

@@ -5,7 +5,10 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PermissionStatus, Prisma, PublishJobStatus } from '@prisma/client';
-import type { PermissionQueueItem } from '@nx-bootstrap/shared-types';
+import type {
+  PermissionMediaPreview,
+  PermissionQueueItem,
+} from '@nx-bootstrap/shared-types';
 import { PrismaService } from '../prisma/prisma.service';
 import type { ApprovePermissionDto } from './dto/approve-permission.dto';
 import type { CreateCandidateDto } from './dto/create-candidate.dto';
@@ -287,6 +290,20 @@ export class UgcWorkflowService {
     });
   }
 
+  async getPermissionMedia(
+    permissionId: string,
+  ): Promise<PermissionMediaPreview> {
+    const permission = await this.findPermissionById(permissionId);
+
+    return {
+      permissionId: permission.id,
+      sourcePostUrl: permission.post.sourcePostUrl,
+      creatorHandle: permission.post.creator.handle,
+      caption: permission.post.caption,
+      embedUrl: this.buildInstagramEmbedUrl(permission.post.sourcePostUrl),
+    };
+  }
+
   private async findPermissionById(
     permissionId: string,
     db: PrismaExecutor = this.prisma,
@@ -327,6 +344,40 @@ export class UgcWorkflowService {
       publishedAt: permission.publishedAt?.toISOString() ?? null,
       publishedPostUrl: permission.publishedPostUrl,
     };
+  }
+
+  private buildInstagramEmbedUrl(sourcePostUrl: string): string | null {
+    try {
+      const parsedUrl = new URL(sourcePostUrl);
+      const hostname = parsedUrl.hostname.toLowerCase();
+      const isInstagramHost =
+        hostname === 'instagram.com' || hostname.endsWith('.instagram.com');
+
+      if (!isInstagramHost) {
+        return null;
+      }
+
+      const [pathType, shortcode] = parsedUrl.pathname
+        .split('/')
+        .filter((segment) => segment.length > 0);
+
+      if (!pathType || !shortcode) {
+        return null;
+      }
+
+      const normalizedPathType = pathType.toLowerCase();
+      if (
+        normalizedPathType !== 'p' &&
+        normalizedPathType !== 'reel' &&
+        normalizedPathType !== 'tv'
+      ) {
+        return null;
+      }
+
+      return `https://www.instagram.com/${normalizedPathType}/${shortcode}/embed`;
+    } catch {
+      return null;
+    }
   }
 
   private normalizeHandle(rawValue: string | undefined): string {

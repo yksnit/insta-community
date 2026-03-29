@@ -6,6 +6,7 @@ import {
   OnModuleDestroy,
   OnModuleInit,
 } from '@nestjs/common';
+import axios from 'axios';
 import { IngestionRunStatus } from '@prisma/client';
 import type {
   DebugHashtagPostsResult,
@@ -348,9 +349,54 @@ export class IngestionService implements OnModuleInit, OnModuleDestroy {
   }
 
   private errorMessage(error: unknown): string {
+    if (axios.isAxiosError(error)) {
+      const graphApiError = this.extractGraphApiError(error.response?.data);
+      if (graphApiError) {
+        return graphApiError;
+      }
+      return error.message;
+    }
+
     if (error instanceof Error) {
       return error.message;
     }
     return 'Unknown error';
+  }
+
+  private extractGraphApiError(data: unknown): string | null {
+    if (!data || typeof data !== 'object') {
+      return null;
+    }
+
+    const rawError = (data as { error?: unknown }).error;
+    if (!rawError || typeof rawError !== 'object') {
+      return null;
+    }
+
+    const details = rawError as {
+      message?: unknown;
+      code?: unknown;
+      error_subcode?: unknown;
+    };
+
+    const message =
+      typeof details.message === 'string' ? details.message : undefined;
+    const code = typeof details.code === 'number' ? details.code : undefined;
+    const subcode =
+      typeof details.error_subcode === 'number'
+        ? details.error_subcode
+        : undefined;
+
+    if (!message && typeof code === 'undefined' && typeof subcode === 'undefined') {
+      return null;
+    }
+
+    const codeParts = [
+      typeof code === 'number' ? `code=${code}` : null,
+      typeof subcode === 'number' ? `subcode=${subcode}` : null,
+    ].filter((value): value is string => Boolean(value));
+    const suffix = codeParts.length > 0 ? ` (${codeParts.join(', ')})` : '';
+
+    return `${message ?? 'Graph API error'}${suffix}`;
   }
 }

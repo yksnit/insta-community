@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useMemo, useState } from 'react';
 import type {
   CreateCandidateInput,
+  PermissionMediaPreview,
   PermissionQueueItem,
   PublishJobItem,
 } from '@nx-bootstrap/shared-types';
@@ -48,40 +49,6 @@ function publishBadge(status: PublishJobItem['status']): string {
   }
 }
 
-function buildInstagramEmbedUrl(sourcePostUrl: string): string | null {
-  try {
-    const parsedUrl = new URL(sourcePostUrl);
-    const hostname = parsedUrl.hostname.toLowerCase();
-    const isInstagramHost =
-      hostname === 'instagram.com' || hostname.endsWith('.instagram.com');
-
-    if (!isInstagramHost) {
-      return null;
-    }
-
-    const [pathType, shortcode] = parsedUrl.pathname
-      .split('/')
-      .filter((segment) => segment.length > 0);
-
-    if (!pathType || !shortcode) {
-      return null;
-    }
-
-    const normalizedPathType = pathType.toLowerCase();
-    if (
-      normalizedPathType !== 'p' &&
-      normalizedPathType !== 'reel' &&
-      normalizedPathType !== 'tv'
-    ) {
-      return null;
-    }
-
-    return `https://www.instagram.com/${normalizedPathType}/${shortcode}/embed`;
-  } catch {
-    return null;
-  }
-}
-
 export default function Index() {
   const apiUrl = useMemo(
     () => process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3333/api',
@@ -92,6 +59,15 @@ export default function Index() {
   const [pendingQueue, setPendingQueue] = useState<PermissionQueueItem[]>([]);
   const [approvedQueue, setApprovedQueue] = useState<PermissionQueueItem[]>([]);
   const [publishJobs, setPublishJobs] = useState<PublishJobItem[]>([]);
+  const [mediaCache, setMediaCache] = useState<
+    Record<string, PermissionMediaPreview>
+  >({});
+  const [mediaLoadingById, setMediaLoadingById] = useState<
+    Record<string, boolean>
+  >({});
+  const [mediaErrorById, setMediaErrorById] = useState<
+    Record<string, string | null>
+  >({});
   const [isLoading, setIsLoading] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -127,6 +103,38 @@ export default function Index() {
       setError(message);
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const loadMediaPreview = async (permissionId: string) => {
+    if (mediaCache[permissionId] || mediaLoadingById[permissionId]) {
+      return;
+    }
+
+    setMediaLoadingById((previous) => ({ ...previous, [permissionId]: true }));
+    setMediaErrorById((previous) => ({ ...previous, [permissionId]: null }));
+
+    try {
+      const response = await fetch(`${apiUrl}/permissions/${permissionId}/media`);
+      if (!response.ok) {
+        const message = await response.text();
+        throw new Error(message || 'Unable to load media preview.');
+      }
+
+      const mediaPreview = (await response.json()) as PermissionMediaPreview;
+      setMediaCache((previous) => ({ ...previous, [permissionId]: mediaPreview }));
+      if (!mediaPreview.embedUrl) {
+        setMediaErrorById((previous) => ({
+          ...previous,
+          [permissionId]: 'Preview unavailable for this URL.',
+        }));
+      }
+    } catch (caughtError) {
+      const message =
+        caughtError instanceof Error ? caughtError.message : 'Unknown error';
+      setMediaErrorById((previous) => ({ ...previous, [permissionId]: message }));
+    } finally {
+      setMediaLoadingById((previous) => ({ ...previous, [permissionId]: false }));
     }
   };
 
@@ -344,7 +352,9 @@ export default function Index() {
 
           <div className="grid gap-3">
             {pendingQueue.map((permission) => {
-              const embedUrl = buildInstagramEmbedUrl(permission.sourcePostUrl);
+              const permissionMedia = mediaCache[permission.permissionId];
+              const isMediaLoading = mediaLoadingById[permission.permissionId];
+              const mediaError = mediaErrorById[permission.permissionId];
 
               return (
                 <article
@@ -374,21 +384,34 @@ export default function Index() {
                     {permission.sourcePostUrl}
                   </a>
 
-                  {embedUrl ? (
+                  {!permissionMedia ? (
+                    <button
+                      type="button"
+                      onClick={() => void loadMediaPreview(permission.permissionId)}
+                      disabled={Boolean(isMediaLoading)}
+                      className="mt-3 rounded-md border border-cyan-500/60 px-3 py-1.5 text-xs font-semibold text-cyan-200 transition hover:border-cyan-300 hover:text-cyan-100 disabled:cursor-not-allowed disabled:opacity-70"
+                    >
+                      {isMediaLoading ? 'Loading Media...' : 'Show Media'}
+                    </button>
+                  ) : null}
+
+                  {permissionMedia?.embedUrl ? (
                     <div className="mt-3 overflow-hidden rounded-lg border border-slate-800 bg-slate-950/70">
                       <iframe
-                        src={embedUrl}
+                        src={permissionMedia.embedUrl}
                         title={`Instagram preview for @${permission.creatorHandle}`}
                         className="h-[520px] w-full"
                         loading="lazy"
                         allow="encrypted-media"
                       />
                     </div>
-                  ) : (
+                  ) : null}
+
+                  {mediaError ? (
                     <p className="mt-2 text-xs text-slate-500">
-                      Preview unavailable for this URL.
+                      {mediaError}
                     </p>
-                  )}
+                  ) : null}
 
                   {permission.caption ? (
                     <p className="mt-2 text-sm text-slate-300">
